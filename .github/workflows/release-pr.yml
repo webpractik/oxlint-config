@@ -2,15 +2,45 @@ name: Release (PR merged)
 
 on:
   pull_request:
+    branches: [master]
     types: [closed]
 
 jobs:
-  release:
+  check-version:
     if: >-
       github.event.pull_request.merged == true &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.event.pull_request.head.ref, 'release/')
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      increased: ${{ steps.version.outputs.increased }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
 
+      - uses: oven-sh/setup-bun@v2
+        with:
+          no-cache: true
+
+      - name: Compare package versions
+        id: version
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          before=$(git show "$BASE_SHA:package.json" | jq -er .version)
+          after=$(jq -er .version package.json)
+          echo "Version: $before → $after"
+          bun -e '
+            const [, before, after] = process.argv
+            console.log("increased=" + (Bun.semver.order(after, before) > 0))
+          ' "$before" "$after" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: check-version
+    if: needs.check-version.outputs.increased == 'true'
     name: Release
     runs-on: ubuntu-latest
     permissions:
@@ -37,27 +67,26 @@ jobs:
           registry-url: 'https://npm.pkg.github.com'
           scope: '@webpractik'
 
-      - name: Read version
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Create tag
-        uses: actions/github-script@v9
-        with:
-          script: |
-            await github.rest.git.createRef({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: `refs/tags/v${{ steps.version.outputs.version }}`,
-              sha: context.payload.pull_request.merge_commit_sha,
-            })
-
       - name: Install dependencies
         shell: bash
         run: bun install --frozen-lockfile
 
       - name: Build
         run: bun run build
+
+      - name: Create tag
+        id: tag
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const tag = 'v' + require('./package.json').version
+            core.setOutput('name', tag)
+            await github.rest.git.createRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: `refs/tags/${tag}`,
+              sha: context.payload.pull_request.merge_commit_sha,
+            })
 
       - name: Generate GitHub Changelog
         run: bunx changelogithub
@@ -69,8 +98,9 @@ jobs:
         run: echo "file=$(npm pack | tail -1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload tarball to release
-        run: gh release upload "v${{ steps.version.outputs.version }}" "${{ steps.pack.outputs.file }}" --clobber
+        run: gh release upload "$TAG" "${{ steps.pack.outputs.file }}" --clobber
         env:
+          TAG: ${{ steps.tag.outputs.name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish to GitHub Packages
