@@ -31,7 +31,7 @@
     "build": "tsdown --clean --dts",
     "fmt": "oxfmt",
     "lint": "oxlint",
-    "release": "bumpp --pr",
+    "release": "bumpp",
     "taze": "taze",
     "typecheck": "tsc --noEmit",
     "watch": "tsdown --watch"
