@@ -76,21 +76,16 @@ jobs:
 
       - name: Create tag
         id: tag
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const tag = 'v' + require('./package.json').version
-            core.setOutput('name', tag)
-            await github.rest.git.createRef({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: `refs/tags/${tag}`,
-              sha: context.payload.pull_request.merge_commit_sha,
-            })
+        run: |
+          tag=$(jq -er '"v" + .version' package.json)
+          git push origin "HEAD:refs/tags/$tag"
+          git fetch origin tag "$tag"
+          echo "name=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Generate GitHub Changelog
-        run: bunx changelogithub
+        run: bunx changelogithub --to "$TAG"
         env:
+          TAG: ${{ steps.tag.outputs.name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pack tarball
