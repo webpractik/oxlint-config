@@ -147,7 +147,7 @@ export function unicorn(
           'unicorn/prefer-object-from-entries': 'error',
           'unicorn/prefer-optional-catch-binding': 'error',
           'unicorn/prefer-prototype-methods': 'error',
-          'unicorn/prefer-query-selector': 'error',
+          'unicorn/prefer-query-selector': ['error', { allowWithVariables: true }],
           'unicorn/prefer-reflect-apply': 'error',
           'unicorn/prefer-regexp-test': 'error',
           'unicorn/prefer-response-static-json': 'error',
